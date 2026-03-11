@@ -197,6 +197,7 @@ function analyzeResults(
     eyeDirection: smoothedEyeDirection,
     confidence,
     timestamp: Date.now(),
+    rawHeadPose: headPose,   // unsmoothed — for exam monitor instant response
   };
 }
 

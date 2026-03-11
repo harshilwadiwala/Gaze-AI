@@ -138,6 +138,49 @@ chrome.runtime.onMessage.addListener(
         }
         return true; // async response
       }
+
+      // ─── Premium Messages ───
+      // Forward premium messages to active tab (content script handles them)
+      case MessageType.GET_PREMIUM_STATE:
+        chrome.storage.local.get(STORAGE_KEYS.PREMIUM_STATE, (result: Record<string, unknown>) => {
+          sendResponse(result[STORAGE_KEYS.PREMIUM_STATE] ?? {
+            plan: "free",
+            enabledFeatures: [],
+            activatedAt: null,
+          });
+        });
+        return true;
+
+      case MessageType.SET_PREMIUM_PLAN: {
+        const planPayload = message.payload as { plan: string };
+        chrome.storage.local.get(STORAGE_KEYS.PREMIUM_STATE, (result: Record<string, unknown>) => {
+          const current = (result[STORAGE_KEYS.PREMIUM_STATE] ?? {
+            plan: "free",
+            enabledFeatures: [],
+            activatedAt: null,
+          }) as Record<string, unknown>;
+          const updated = { ...current, plan: planPayload.plan };
+          chrome.storage.local.set({ [STORAGE_KEYS.PREMIUM_STATE]: updated });
+          sendResponse({ ok: true });
+        });
+        return true;
+      }
+
+      case MessageType.GET_EXAM_STATUS:
+      case MessageType.START_EXAM_MODE:
+      case MessageType.STOP_EXAM_MODE:
+      case MessageType.GET_DISTRACTION_SUMMARY:
+      case MessageType.GET_PRODUCTIVITY_STATS:
+      case MessageType.START_PRODUCTIVITY_MODE:
+      case MessageType.STOP_PRODUCTIVITY_MODE:
+      case MessageType.GET_HEALTH_STATUS:
+      case MessageType.ACKNOWLEDGE_BREAK:
+      case MessageType.SKIP_BREAK:
+      case MessageType.GET_REPORT:
+      case MessageType.EXPORT_REPORT:
+      case MessageType.TOGGLE_PREMIUM_FEATURE:
+        forwardToActiveTab(message, sendResponse);
+        return true;
     }
 
     return undefined;

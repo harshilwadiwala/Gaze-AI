@@ -6,6 +6,11 @@
 import type { GazeSettings, GazeData, AttentionEngineState, SmoothingBuffer } from "./types";
 import { AttentionState } from "./types";
 
+// ─── Developer Override ───
+// Set to `true` for personal/dev builds → unlocks all premium features.
+// MUST be `false` before publishing to Chrome Web Store.
+export const DEV_UNLOCK = true;
+
 // ─── Default Settings ───
 
 export const DEFAULT_SETTINGS: GazeSettings = {
@@ -99,6 +104,14 @@ export const STORAGE_KEYS = {
   CALIBRATION: "gaze_calibration",
   INSTALL_DATE: "gaze_install_date",
   TOTAL_FOCUS_TIME: "gaze_total_focus_time",
+
+  // Premium
+  PREMIUM_STATE: "gaze_premium_state",
+  EXAM_SESSIONS: "gaze_exam_sessions",
+  DISTRACTION_HISTORY: "gaze_distraction_history",
+  PRODUCTIVITY_EVENTS: "gaze_productivity_events",
+  HEALTH_EVENTS: "gaze_health_events",
+  REPORTS: "gaze_reports",
 } as const;
 
 // ─── Limits ───
@@ -110,6 +123,35 @@ export const ANALYTICS_SYNC_INTERVAL_MS = 5000;
 // ─── EAR Normalization Factor ───
 // Eye Aspect Ratio: eyeHeight/eyeWidth normalized by this value
 export const EAR_NORMALIZATION = 0.3;
+
+// ─── Premium Feature Defaults ───
+// Imported by premium modules; kept here for centralized constants.
+
+export const PREMIUM_DEFAULTS = {
+  // Exam Mode
+  examStrictness: "medium" as const,
+  examTabSwitchDetection: true,
+  examMultiFaceDetection: false,
+  examFaceAbsenceThresholdMs: 3000,
+  examLookAwayThresholdMs: 2000,
+
+  // Distraction AI
+  distractionPhoneDetection: true,
+  distractionFatigueDetection: true,
+  distractionDrowsinessDetection: true,
+  distractionSideGlanceDetection: true,
+
+  // Productivity
+  productivityPauseOnTabSwitch: true,
+  productivityPauseOnWindowBlur: false,
+  productivityPreventSkipping: false,
+  productivityAutoResumeOnReturn: true,
+
+  // Eye Health (20-20-20 rule) — DEV: 10s interval for testing
+  healthBreakIntervalMs: 20 * 60 * 1000,  // 20 minutes of screen time
+  healthBreakDurationMs: 2 * 60 * 1000,   // 2 minute break
+  healthAutoPauseForBreak: true,
+} as const;
 
 // ─── Factory Functions ───
 

@@ -10,6 +10,7 @@ import { StatusCard } from "./components/StatusCard";
 import { QuickStats } from "./components/QuickStats";
 import { AnalyticsView } from "./components/AnalyticsView";
 import { SettingsView } from "./components/SettingsView";
+import { PremiumView } from "./components/PremiumView";
 import { TabBar } from "./components/TabBar";
 
 function sendMessage(message: { type: string; payload?: unknown }): Promise<unknown> {
@@ -23,6 +24,33 @@ function sendMessage(message: { type: string; payload?: unknown }): Promise<unkn
     });
   });
 }
+
+// ─── Focus Alert Banner ───
+
+const FOCUS_ALERT_THRESHOLD = 5; // distractions in the rolling window
+
+const FocusAlert: React.FC = () => {
+  const { status } = useStore();
+  const recent = status.recentDistractions ?? 0;
+  const windowMs = status.recentWindowMs ?? 3 * 60 * 1000;
+  const windowMin = Math.round(windowMs / 60000);
+
+  if (!status.isRunning || recent < FOCUS_ALERT_THRESHOLD) return null;
+
+  return (
+    <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-start gap-2.5 animate-fade-in">
+      <span className="text-xl leading-none mt-0.5">😮‍💨</span>
+      <div className="flex-1 min-w-0">
+        <p className="text-xs font-semibold text-amber-400">
+          You lost focus {recent} times in {windowMin} min
+        </p>
+        <p className="text-[10px] text-slate-400 mt-0.5">
+          Take a 2-minute break — stretch, look away from screen, and relax your eyes.
+        </p>
+      </div>
+    </div>
+  );
+};
 
 const App: React.FC = () => {
   const { activeTab, setStatus, setSettings, setLoading, setSessions, setDailyStats } = useStore();
@@ -63,18 +91,17 @@ const App: React.FC = () => {
     void loadData();
 
     const interval = setInterval(async () => {
-      if (useStore.getState().activeTab === "home") {
-        try {
-          const status = (await sendMessage({ type: MessageType.GET_STATUS })) as Record<
-            string,
-            unknown
-          >;
-          if (status && !status.error) {
-            setStatus(status as Parameters<typeof setStatus>[0]);
-          }
-        } catch {
-          // Swallow polling errors
+      // Always poll status so FocusAlert works on all tabs
+      try {
+        const status = (await sendMessage({ type: MessageType.GET_STATUS })) as Record<
+          string,
+          unknown
+        >;
+        if (status && !status.error) {
+          setStatus(status as Parameters<typeof setStatus>[0]);
         }
+      } catch {
+        // Swallow polling errors
       }
     }, 2000);
 
@@ -86,6 +113,11 @@ const App: React.FC = () => {
       <Header />
 
       <main className="flex-1 overflow-y-auto px-4 pb-4">
+        {/* Focus Alert — shows on ALL tabs when distraction threshold exceeded */}
+        <div className="mb-3">
+          <FocusAlert />
+        </div>
+
         {activeTab === "home" && (
           <div className="space-y-3 animate-fade-in">
             <StatusCard />
@@ -96,6 +128,12 @@ const App: React.FC = () => {
         {activeTab === "analytics" && (
           <div className="animate-fade-in">
             <AnalyticsView />
+          </div>
+        )}
+
+        {activeTab === "premium" && (
+          <div className="animate-fade-in">
+            <PremiumView />
           </div>
         )}
 

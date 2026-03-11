@@ -151,3 +151,63 @@ export const CalibrationDataSchema = z.object({
   completed: z.boolean(),
   timestamp: z.number(),
 });
+
+// ─── Premium Schemas ───
+
+export const PremiumFeatureSchema = z.enum([
+  "exam_mode",
+  "distraction_ai",
+  "productivity_mode",
+  "eye_health",
+  "session_reports",
+]);
+
+export const PremiumStateSchema = z.object({
+  plan: UserPlanSchema,
+  enabledFeatures: z.array(PremiumFeatureSchema),
+  activatedAt: z.number().nullable(),
+});
+
+export const ViolationTypeSchema = z.enum([
+  "face_absent",
+  "looking_away",
+  "multiple_faces",
+  "tab_switch",
+  "extended_distraction",
+  "suspicious_movement",
+]);
+
+export const ViolationEventSchema = z.object({
+  id: z.string(),
+  type: ViolationTypeSchema,
+  timestamp: z.number(),
+  duration: z.number().min(0),
+  severity: z.enum(["low", "medium", "high"]),
+  details: z.string(),
+});
+
+export const DistractionCategorySchema = z.enum([
+  "micro_distraction",
+  "major_distraction",
+  "absence",
+  "phone_usage",
+  "side_glance",
+  "fatigue",
+  "drowsiness",
+]);
+
+export const PremiumDistractionEventSchema = z.object({
+  id: z.string(),
+  category: DistractionCategorySchema,
+  timestamp: z.number(),
+  duration: z.number().min(0),
+  confidence: z.number().min(0).max(1),
+  details: z.string(),
+});
+
+export const BreakEventSchema = z.object({
+  timestamp: z.number(),
+  type: z.enum(["completed", "skipped", "auto"]),
+  duration: z.number().min(0),
+  scheduledDuration: z.number().min(0),
+});

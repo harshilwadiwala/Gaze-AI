@@ -113,3 +113,65 @@ export function offMessage(handler: MessageHandler): void {
     ) => boolean | void,
   );
 }
+
+// ─── Premium Message Factories ───
+
+export function createGetPremiumStateMessage(): ExtensionMessage {
+  return { type: MessageType.GET_PREMIUM_STATE };
+}
+
+export function createSetPremiumPlanMessage(plan: import("./types").UserPlan): ExtensionMessage {
+  return { type: MessageType.SET_PREMIUM_PLAN, payload: { plan } };
+}
+
+export function createTogglePremiumFeatureMessage(feature: string, enabled: boolean): ExtensionMessage {
+  return { type: MessageType.TOGGLE_PREMIUM_FEATURE, payload: { feature, enabled } };
+}
+
+export function createGetExamStatusMessage(): ExtensionMessage {
+  return { type: MessageType.GET_EXAM_STATUS };
+}
+
+export function createStartExamModeMessage(): ExtensionMessage {
+  return { type: MessageType.START_EXAM_MODE };
+}
+
+export function createStopExamModeMessage(): ExtensionMessage {
+  return { type: MessageType.STOP_EXAM_MODE };
+}
+
+export function createGetDistractionSummaryMessage(): ExtensionMessage {
+  return { type: MessageType.GET_DISTRACTION_SUMMARY };
+}
+
+export function createStartProductivityModeMessage(): ExtensionMessage {
+  return { type: MessageType.START_PRODUCTIVITY_MODE };
+}
+
+export function createStopProductivityModeMessage(): ExtensionMessage {
+  return { type: MessageType.STOP_PRODUCTIVITY_MODE };
+}
+
+export function createGetProductivityStatsMessage(): ExtensionMessage {
+  return { type: MessageType.GET_PRODUCTIVITY_STATS };
+}
+
+export function createGetHealthStatusMessage(): ExtensionMessage {
+  return { type: MessageType.GET_HEALTH_STATUS };
+}
+
+export function createAcknowledgeBreakMessage(): ExtensionMessage {
+  return { type: MessageType.ACKNOWLEDGE_BREAK };
+}
+
+export function createSkipBreakMessage(): ExtensionMessage {
+  return { type: MessageType.SKIP_BREAK };
+}
+
+export function createGetReportMessage(): ExtensionMessage {
+  return { type: MessageType.GET_REPORT };
+}
+
+export function createExportReportMessage(format: "json" | "csv"): ExtensionMessage {
+  return { type: MessageType.EXPORT_REPORT, payload: { format } };
+}

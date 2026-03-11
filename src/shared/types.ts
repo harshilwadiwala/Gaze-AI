@@ -22,6 +22,8 @@ export interface GazeData {
   readonly eyeDirection: EyeDirection;
   readonly confidence: number;
   readonly timestamp: number;
+  /** Raw (unsmoothed) head pose — available when smoothing is active. Used by exam monitor for instant response. */
+  readonly rawHeadPose?: HeadPose;
 }
 
 export interface HeadPose {
@@ -181,6 +183,23 @@ export enum MessageType {
   SESSION_UPDATE = "SESSION_UPDATE",
   SESSION_END = "SESSION_END",
   INJECT_WASM_LOADER = "INJECT_WASM_LOADER",
+
+  // Premium
+  GET_PREMIUM_STATE = "GET_PREMIUM_STATE",
+  SET_PREMIUM_PLAN = "SET_PREMIUM_PLAN",
+  TOGGLE_PREMIUM_FEATURE = "TOGGLE_PREMIUM_FEATURE",
+  GET_EXAM_STATUS = "GET_EXAM_STATUS",
+  START_EXAM_MODE = "START_EXAM_MODE",
+  STOP_EXAM_MODE = "STOP_EXAM_MODE",
+  GET_DISTRACTION_SUMMARY = "GET_DISTRACTION_SUMMARY",
+  GET_PRODUCTIVITY_STATS = "GET_PRODUCTIVITY_STATS",
+  START_PRODUCTIVITY_MODE = "START_PRODUCTIVITY_MODE",
+  STOP_PRODUCTIVITY_MODE = "STOP_PRODUCTIVITY_MODE",
+  GET_HEALTH_STATUS = "GET_HEALTH_STATUS",
+  ACKNOWLEDGE_BREAK = "ACKNOWLEDGE_BREAK",
+  SKIP_BREAK = "SKIP_BREAK",
+  GET_REPORT = "GET_REPORT",
+  EXPORT_REPORT = "EXPORT_REPORT",
 }
 
 // Discriminated union message types
@@ -198,7 +217,23 @@ export type ExtensionMessage =
   | { type: MessageType.VIDEO_STATE; payload: VideoStatePayload }
   | { type: MessageType.SESSION_UPDATE; payload: SessionData }
   | { type: MessageType.SESSION_END; payload: SessionData }
-  | { type: MessageType.INJECT_WASM_LOADER; payload: { variant: string } };
+  | { type: MessageType.INJECT_WASM_LOADER; payload: { variant: string } }
+  // Premium messages
+  | { type: MessageType.GET_PREMIUM_STATE }
+  | { type: MessageType.SET_PREMIUM_PLAN; payload: { plan: UserPlan } }
+  | { type: MessageType.TOGGLE_PREMIUM_FEATURE; payload: { feature: string; enabled: boolean } }
+  | { type: MessageType.GET_EXAM_STATUS }
+  | { type: MessageType.START_EXAM_MODE }
+  | { type: MessageType.STOP_EXAM_MODE }
+  | { type: MessageType.GET_DISTRACTION_SUMMARY }
+  | { type: MessageType.GET_PRODUCTIVITY_STATS }
+  | { type: MessageType.START_PRODUCTIVITY_MODE }
+  | { type: MessageType.STOP_PRODUCTIVITY_MODE }
+  | { type: MessageType.GET_HEALTH_STATUS }
+  | { type: MessageType.ACKNOWLEDGE_BREAK }
+  | { type: MessageType.SKIP_BREAK }
+  | { type: MessageType.GET_REPORT }
+  | { type: MessageType.EXPORT_REPORT; payload: { format: "json" | "csv" } };
 
 export interface TrackingStatusPayload {
   readonly isRunning: boolean;
@@ -226,6 +261,10 @@ export interface ContentScriptStatus {
   readonly session: SessionData | null;
   readonly cameraActive: boolean;
   readonly error?: string;
+  /** Number of distractions in the recent rolling window */
+  readonly recentDistractions?: number;
+  /** Rolling window duration in ms */
+  readonly recentWindowMs?: number;
 }
 
 // ─── Calibration ───

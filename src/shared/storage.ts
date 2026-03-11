@@ -159,3 +159,21 @@ export async function getStorageUsage(): Promise<number> {
     chrome.storage.local.getBytesInUse(null, resolve);
   });
 }
+
+// ─── Premium Storage ───
+
+import { PremiumStateSchema } from "./schemas";
+import type { PremiumState } from "@/premium/feature-gate";
+import { DEFAULT_PREMIUM_STATE } from "@/premium/feature-gate";
+
+export async function getPremiumState(): Promise<PremiumState> {
+  const stored = await storageGet<unknown>(STORAGE_KEYS.PREMIUM_STATE);
+  if (!stored) return { ...DEFAULT_PREMIUM_STATE };
+
+  const result = PremiumStateSchema.safeParse(stored);
+  return result.success ? result.data : { ...DEFAULT_PREMIUM_STATE };
+}
+
+export async function savePremiumState(state: PremiumState): Promise<void> {
+  await storageSet({ [STORAGE_KEYS.PREMIUM_STATE]: state });
+}

@@ -4,6 +4,7 @@ import { useStore } from "@/store/use-store";
 const tabs = [
   { id: "home" as const, label: "Home", icon: "🏠" },
   { id: "analytics" as const, label: "Analytics", icon: "📊" },
+  { id: "premium" as const, label: "Premium", icon: "⭐" },
   { id: "settings" as const, label: "Settings", icon: "⚙️" },
 ];
 
