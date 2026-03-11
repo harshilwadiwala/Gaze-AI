@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+
+# Large WASM/model files (copy from node_modules or download)
+public/wasm/
+public/models/
