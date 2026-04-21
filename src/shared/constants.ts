@@ -107,11 +107,8 @@ export const STORAGE_KEYS = {
 
   // Premium
   PREMIUM_STATE: "gaze_premium_state",
-  EXAM_SESSIONS: "gaze_exam_sessions",
-  DISTRACTION_HISTORY: "gaze_distraction_history",
   PRODUCTIVITY_EVENTS: "gaze_productivity_events",
   HEALTH_EVENTS: "gaze_health_events",
-  REPORTS: "gaze_reports",
 } as const;
 
 // ─── Limits ───
@@ -128,19 +125,6 @@ export const EAR_NORMALIZATION = 0.3;
 // Imported by premium modules; kept here for centralized constants.
 
 export const PREMIUM_DEFAULTS = {
-  // Exam Mode
-  examStrictness: "medium" as const,
-  examTabSwitchDetection: true,
-  examMultiFaceDetection: false,
-  examFaceAbsenceThresholdMs: 3000,
-  examLookAwayThresholdMs: 2000,
-
-  // Distraction AI
-  distractionPhoneDetection: true,
-  distractionFatigueDetection: true,
-  distractionDrowsinessDetection: true,
-  distractionSideGlanceDetection: true,
-
   // Productivity
   productivityPauseOnTabSwitch: true,
   productivityPauseOnWindowBlur: false,
@@ -165,6 +149,8 @@ export function createEmptyGazeData(): GazeData {
       averageX: 0,
       averageY: 0,
     },
+    faceScale: 0,
+    faceCenter: { x: 0, y: 0 },
     confidence: 0,
     timestamp: Date.now(),
   };
@@ -184,6 +170,8 @@ export function createInitialAttentionState(): AttentionEngineState {
     totalDistractionTime: 0,
     consecutiveFocusFrames: 0,
     consecutiveDistractionFrames: 0,
+    gazeLostMs: 0,
+    lastUpdateTime: 0,
   };
 }
 

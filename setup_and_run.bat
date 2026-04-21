@@ -1,0 +1,16 @@
+@echo off
+cd backend
+echo Setting up virtual environment...
+py -m venv .venv
+
+echo Activating virtual environment...
+.venv\Scripts\activate
+
+echo Installing requirements...
+pip install -r requirements.txt
+
+echo Setting OpenAI API key...
+set OPENAI_API_KEY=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
+
+echo Starting the server...
+py -m uvicorn main:app --reload --port 8000

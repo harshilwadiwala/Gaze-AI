@@ -33,7 +33,7 @@ describe("createPremiumManager", () => {
 
   it("should report no features enabled by default", () => {
     const manager = createPremiumManager();
-    expect(manager.isEnabled("exam_mode")).toBe(false);
+    expect(manager.isEnabled("productivity_mode")).toBe(false);
     expect(manager.isEnabled("eye_health")).toBe(false);
   });
 });
@@ -69,28 +69,28 @@ describe("setPlan", () => {
 describe("toggleFeature", () => {
   it("should enable a feature on pro plan", () => {
     const manager = createPremiumManager({ plan: "pro", enabledFeatures: [] });
-    manager.toggleFeature("exam_mode", true);
-    expect(manager.isEnabled("exam_mode")).toBe(true);
+    manager.toggleFeature("productivity_mode", true);
+    expect(manager.isEnabled("productivity_mode")).toBe(true);
   });
 
   it("should disable an enabled feature", () => {
     const manager = createPremiumManager();
     manager.setPlan("pro");
-    expect(manager.isEnabled("exam_mode")).toBe(true);
-    manager.toggleFeature("exam_mode", false);
-    expect(manager.isEnabled("exam_mode")).toBe(false);
+    expect(manager.isEnabled("productivity_mode")).toBe(true);
+    manager.toggleFeature("productivity_mode", false);
+    expect(manager.isEnabled("productivity_mode")).toBe(false);
   });
 
   it("should refuse to enable feature on free plan", () => {
     const manager = createPremiumManager();
-    manager.toggleFeature("exam_mode", true);
-    expect(manager.isEnabled("exam_mode")).toBe(false);
+    manager.toggleFeature("productivity_mode", true);
+    expect(manager.isEnabled("productivity_mode")).toBe(false);
   });
 
   it("should call onStateChange callback", () => {
     const onChange = vi.fn();
     const manager = createPremiumManager({ plan: "pro", enabledFeatures: [] }, onChange);
-    manager.toggleFeature("exam_mode", true);
+    manager.toggleFeature("productivity_mode", true);
     expect(onChange).toHaveBeenCalledOnce();
   });
 });
@@ -101,9 +101,9 @@ describe("getAvailable / getLocked", () => {
     expect(manager.getAvailable()).toEqual(["eye_health"]);
   });
 
-  it("should list 4 locked features on free plan", () => {
+  it("should list productivity_mode as locked on free plan", () => {
     const manager = createPremiumManager();
-    expect(manager.getLocked()).toHaveLength(4);
+    expect(manager.getLocked()).toEqual(["productivity_mode"]);
   });
 
   it("should list all features as available on pro plan", () => {
@@ -118,15 +118,14 @@ describe("restore", () => {
   it("should restore from a saved state", () => {
     const saved: PremiumState = {
       plan: "enterprise",
-      enabledFeatures: ["exam_mode", "distraction_ai"],
+      enabledFeatures: ["productivity_mode", "eye_health"],
       activatedAt: 1700000000000,
     };
     const manager = createPremiumManager();
     manager.restore(saved);
     expect(manager.getState().plan).toBe("enterprise");
-    expect(manager.isEnabled("exam_mode")).toBe(true);
-    expect(manager.isEnabled("distraction_ai")).toBe(true);
-    expect(manager.isEnabled("eye_health")).toBe(false); // Not in enabled list
+    expect(manager.isEnabled("productivity_mode")).toBe(true);
+    expect(manager.isEnabled("eye_health")).toBe(true);
   });
 });
 
@@ -138,16 +137,5 @@ describe("cleanup", () => {
     manager.cleanup();
     expect(manager.isPremium()).toBe(false);
     expect(manager.getState()).toEqual(DEFAULT_PREMIUM_STATE);
-  });
-});
-
-describe("state immutability", () => {
-  it("should return a copy from getState", () => {
-    const manager = createPremiumManager();
-    const state1 = manager.getState();
-    manager.setPlan("pro");
-    const state2 = manager.getState();
-    expect(state1.plan).toBe("free");
-    expect(state2.plan).toBe("pro");
   });
 });

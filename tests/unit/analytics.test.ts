@@ -18,6 +18,8 @@ function createFocusedGazeData(): GazeData {
       averageX: 0,
       averageY: 0,
     },
+    faceScale: 0.08,
+    faceCenter: { x: 0.5, y: 0.5 },
     confidence: 0.95,
     timestamp: Date.now(),
   };

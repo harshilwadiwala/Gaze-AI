@@ -36,26 +36,23 @@ import {
 } from "@/shared/messaging";
 import type { GazeSettings, ContentScriptStatus } from "@/shared/types";
 import { AttentionState, MessageType } from "@/shared/types";
-import type { AttentionResult } from "@/shared/types";
 import { DEFAULT_SETTINGS, ANALYTICS_SYNC_INTERVAL_MS } from "@/shared/constants";
 
 // Premium imports (additive only — gated behind feature flags)
 import { createPremiumManager } from "@/premium/premium-manager";
 import type { PremiumManagerHandle } from "@/premium/premium-manager";
-import { createDistractionClassifier } from "@/distraction/distraction-classifier";
-import type { DistractionClassifierHandle } from "@/distraction/distraction-classifier";
-import { createEyeHealthTimer } from "@/health/eye-health-timer";
-import type { EyeHealthTimerHandle } from "@/health/eye-health-timer";
-import { createHealthOverlay } from "@/health/health-overlay";
-import type { HealthOverlayHandle } from "@/health/health-overlay";
-import { createExamMonitor } from "@/exam/exam-monitor";
-import type { ExamMonitorHandle } from "@/exam/exam-monitor";
+import { createEyeHealthEngine } from "@/health/eye-health-engine";
+import type { EyeHealthEngineHandle } from "@/health/eye-health-engine";
+import { createEyeHealthOverlay } from "@/health/eye-health-overlay";
+import type { EyeHealthOverlayHandle } from "@/health/eye-health-overlay";
 import { createProductivityEnforcer } from "@/productivity/productivity-enforcer";
 import type { ProductivityEnforcerHandle } from "@/productivity/productivity-enforcer";
-import { generateReport, exportReportAsJSON, exportReportAsCSV } from "@/reports/report-generator";
 import { createFocusAlertOverlay } from "./focus-alert-overlay";
 import type { FocusAlertOverlayHandle } from "./focus-alert-overlay";
-import { getPremiumState } from "@/shared/storage";
+import { getPremiumState, savePremiumState } from "@/shared/storage";
+import { getAudioBoostController } from "./audio-boost-controller";
+import type { AudioBoostControllerHandle } from "./audio-boost-controller";
+import type { PremiumFeature } from "@/premium/feature-gate";
 
 // ─── Module State ───
 
@@ -70,22 +67,19 @@ let tracker: AnalyticsTrackerHandle | null = null;
 let analyticsInterval: number | null = null;
 let isRunning = false;
 let lastError: string | null = null;
-let lastSessionReport: ReturnType<typeof generateReport> | null = null;
-let lastSessionData: import("@/shared/types").SessionData | null = null;
 
 // Premium module handles (all optional — created only when premium is active)
 let premiumManager: PremiumManagerHandle | null = null;
-let distractionClassifier: DistractionClassifierHandle | null = null;
-let eyeHealthTimer: EyeHealthTimerHandle | null = null;
-let healthOverlay: HealthOverlayHandle | null = null;
-let healthBreakPausedVideo = false;
-let examMonitor: ExamMonitorHandle | null = null;
+let eyeHealthEngine: EyeHealthEngineHandle | null = null;
+let eyeHealthOverlay: EyeHealthOverlayHandle | null = null;
+let isPausedByEyeHealth = false;
 let productivityEnforcer: ProductivityEnforcerHandle | null = null;
 let productivityPausedVideo = false;
 let focusAlertOverlay: FocusAlertOverlayHandle | null = null;
 let focusAlertPausedVideo = false;
 let focusAlertWarnShown = false;   // true after the 5-distraction toast (reset after window clears)
 let focusAlertBreakShown = false;  // true after the 7-distraction break (reset after window clears)
+let audioBoostController: AudioBoostControllerHandle | null = null;
 
 // ─── Initialize ───
 
@@ -114,15 +108,21 @@ async function initialize(): Promise<void> {
     return;
   }
 
+  // Initialize audio clarity boost controller (premium feature)
+  audioBoostController = getAudioBoostController();
+  audioBoostController.setEnabled(premiumManager?.isEnabled("audio_clarity_boost") ?? false);
+
   // Watch for video elements
   videoController = createVideoController(
-    () => {
+    (video) => {
       // Video found — notify background so popup shows "Video detected"
       // Don't auto-start: camera needs user gesture / explicit permission
       console.log("[Gaze AI] Video detected on", videoController?.getPlatform());
+      audioBoostController?.setActiveVideo(video);
       notifyBackground();
     },
     () => {
+      audioBoostController?.clearActiveVideo();
       stopTracking();
     },
   );
@@ -217,31 +217,13 @@ function stopTracking(): void {
     analyticsInterval = null;
   }
 
-  // Snapshot session + generate report BEFORE cleanup destroys everything
+  // Snapshot session BEFORE cleanup destroys everything
   if (tracker) {
     // Update one final time
     tracker.updateFromState(
       attentionState,
       videoController?.getProgress() ?? 0,
     );
-    lastSessionData = tracker.getCurrentSession();
-
-    // Generate report while all modules are still alive
-    if (lastSessionData) {
-      try {
-        lastSessionReport = generateReport({
-          session: lastSessionData,
-          distractionHistory: distractionClassifier?.getHistory(),
-          distractionSummary: distractionClassifier?.getSummary(),
-          violations: examMonitor?.getViolations(),
-          integrityScore: examMonitor?.getScore(),
-          healthEvents: eyeHealthTimer?.getBreakHistory()?.map((b) => ({ ...b })),
-          healthComplianceScore: eyeHealthTimer?.getComplianceScore(),
-        });
-      } catch {
-        lastSessionReport = null;
-      }
-    }
 
     // End session (persists to storage)
     void tracker.endSession(
@@ -264,48 +246,38 @@ function stopTracking(): void {
 function processFrame(): void {
   if (!camera || !gazeEngine) return;
 
-  // ── Eye Health Timer: ALWAYS tick, even during breaks ──
-  // This must run BEFORE any early returns so the break countdown
-  // actually advances and the break can auto-complete.
-  if (premiumManager?.isEnabled("eye_health") && eyeHealthTimer) {
-    eyeHealthTimer.tick();
-
-    const healthStatus = eyeHealthTimer.getStatus();
-    if (healthStatus.breakActive) {
-      // Show/update overlay
-      if (healthOverlay) {
-        healthOverlay.showBreakReminder(healthStatus.breakTimeRemaining);
-      }
-      // Pause video during break (only once)
-      if (!healthBreakPausedVideo && videoController?.isPlaying()) {
-        videoController.pause();
-        healthBreakPausedVideo = true;
-      }
-    } else {
-      // Break ended (auto-complete, Done, Skip) — resume
-      if (healthOverlay?.isVisible()) {
-        healthOverlay.hideBreakReminder();
-      }
-      if (healthBreakPausedVideo) {
-        videoController?.play();
-        healthBreakPausedVideo = false;
-      }
-    }
-  }
 
   // If productivity mode paused the video (tab hidden), don't run gaze logic
   // that would override the pause. The detection loop may fire briefly before
   // rAF is fully suspended.
   if (productivityPausedVideo) return;
 
-  // If health break paused the video, skip gaze processing to avoid resume
-  if (healthBreakPausedVideo) return;
 
   // If focus alert paused the video, skip gaze processing to avoid resume
   if (focusAlertPausedVideo) return;
 
   // 1. Get gaze data from MediaPipe
   const gazeData = gazeEngine.processFrame(camera.videoElement);
+
+  // 1.5 Eye Health Mode (distance enforcement)
+  if (premiumManager?.isEnabled("eye_health") && eyeHealthEngine) {
+    const { status, action } = eyeHealthEngine.update(gazeData);
+    eyeHealthOverlay?.update(status);
+
+    if (action === "pause" && videoController && !isPausedByEyeHealth && videoController.isPlaying()) {
+      const paused = videoController.pause();
+      if (paused) {
+        isPausedByEyeHealth = true;
+      }
+    } else if (action === "resume" && isPausedByEyeHealth) {
+      const resumed = videoController?.play() ?? false;
+      if (resumed) {
+        isPausedByEyeHealth = false;
+      }
+    }
+
+    if (isPausedByEyeHealth) return;
+  }
 
   // 2. Determine attention
   const { state: newState, result } = processAttention(attentionState, gazeData, settings);
@@ -332,8 +304,8 @@ function processFrame(): void {
     getDistractionCount(attentionState),
   );
 
-  // 5. Premium processing (gated — only runs if respective features are enabled)
-  processPremiumFrame(gazeData, result);
+  // 5. Focus alert checks (non-premium safety feature)
+  checkFocusAlert();
 }
 
 // ─── Premium Module Initialization ───
@@ -341,24 +313,14 @@ function processFrame(): void {
 function initPremiumModules(): void {
   if (!premiumManager) return;
 
-  // Distraction AI
-  if (premiumManager.isEnabled("distraction_ai")) {
-    distractionClassifier = createDistractionClassifier();
-    console.log("[Gaze AI] Distraction AI enabled");
-  }
-
-  // Eye Health
+  // Eye Health (Premium-only)
   if (premiumManager.isEnabled("eye_health")) {
-    eyeHealthTimer = createEyeHealthTimer();
-    healthOverlay = createHealthOverlay();
-    eyeHealthTimer.start();
-    console.log("[Gaze AI] Eye Health mode enabled");
-  }
+    eyeHealthEngine = createEyeHealthEngine();
+    if (settings.showOverlay) {
+      eyeHealthOverlay = createEyeHealthOverlay(settings.overlayPosition);
+    }
 
-  // Exam Mode — NOT auto-started; requires explicit START_EXAM_MODE message
-  if (premiumManager.isEnabled("exam_mode")) {
-    examMonitor = createExamMonitor();
-    console.log("[Gaze AI] Exam monitor ready (not started)");
+    console.log("[Gaze AI] Eye Health mode enabled");
   }
 
   // Productivity Mode — NOT auto-started; user must activate from popup
@@ -420,12 +382,9 @@ const FOCUS_BREAK_THRESHOLD = 7;  // full pause at 7
 
 function getRecentDistractionCount(): number {
   const now = Date.now();
-  const engineRecent = attentionState.distractionHistory.filter(
+  return attentionState.distractionHistory.filter(
     (e) => (now - e.timestamp) <= FOCUS_ALERT_WINDOW_MS
   ).length;
-  const classifierRecent = distractionClassifier?.getHistory()
-    .filter((e) => (now - e.timestamp) <= FOCUS_ALERT_WINDOW_MS).length ?? 0;
-  return Math.max(engineRecent, classifierRecent);
 }
 
 function checkFocusAlert(): void {
@@ -467,59 +426,15 @@ function checkFocusAlert(): void {
   }
 }
 
-// ─── Premium Frame Processing ───
-
-function processPremiumFrame(gazeData: Parameters<typeof processAttention>[1], result: AttentionResult): void {
-  if (!premiumManager) return;
-
-  // Distraction AI — pass current-episode duration, not cumulative
-  if (premiumManager.isEnabled("distraction_ai") && distractionClassifier) {
-    const currentEpisodeDuration =
-      result.currentEvent?.duration ?? 0;
-    const classifierResult: AttentionResult = {
-      ...result,
-      distractionDuration: currentEpisodeDuration,
-    };
-    distractionClassifier.process(gazeData, classifierResult);
-
-    // ── Focus Alert: check distraction rate ──
-    checkFocusAlert();
-  }
-
-  // Eye Health — handled in processFrame() before early returns.
-  // Nothing to do here.
-
-  // Exam Monitor — pass ONLY current-episode distraction duration, not cumulative
-  if (premiumManager.isEnabled("exam_mode") && examMonitor?.isActive()) {
-    // result.distractionDuration is cumulative lifetime total — exam monitor
-    // needs only the current distraction episode length.
-    const currentEpisodeDuration =
-      result.currentEvent?.duration ?? 0;
-
-    const examResult: AttentionResult = {
-      ...result,
-      distractionDuration: currentEpisodeDuration,
-    };
-    examMonitor.process(gazeData, examResult);
-  }
-}
-
 // ─── Premium Cleanup ───
 
 function cleanupPremiumModules(): void {
-  distractionClassifier?.reset();
-  distractionClassifier = null;
+  eyeHealthEngine?.reset();
+  eyeHealthEngine = null;
+  eyeHealthOverlay?.destroy();
+  eyeHealthOverlay = null;
+  isPausedByEyeHealth = false;
 
-  eyeHealthTimer?.reset();
-  eyeHealthTimer = null;
-  healthBreakPausedVideo = false;
-
-  healthOverlay?.destroy();
-  healthOverlay = null;
-
-  if (examMonitor?.isActive()) examMonitor.stop();
-  examMonitor?.reset();
-  examMonitor = null;
 
   productivityEnforcer?.stop();
   productivityEnforcer = null;
@@ -596,19 +511,13 @@ function setupMessageListeners(): void {
   onMessage((message, _sender, sendResponse) => {
     switch (message.type) {
       case MessageType.GET_STATUS: {
-        // Count distractions in the last 3 minutes from BOTH sources,
-        // use whichever is higher (classifier is more sensitive than attention engine).
+        // Count distractions in the last 3 minutes from attention engine
         const FOCUS_ALERT_WINDOW_MS = 3 * 60 * 1000;
         const now = Date.now();
 
-        const engineRecent = attentionState.distractionHistory.filter(
+        const recentDistractions = attentionState.distractionHistory.filter(
           (e) => (now - e.timestamp) <= FOCUS_ALERT_WINDOW_MS
         ).length;
-
-        const classifierRecent = distractionClassifier?.getHistory()
-          .filter((e) => (now - e.timestamp) <= FOCUS_ALERT_WINDOW_MS).length ?? 0;
-
-        const recentDistractions = Math.max(engineRecent, classifierRecent);
 
         const status: ContentScriptStatus = {
           isRunning,
@@ -671,35 +580,24 @@ function setupMessageListeners(): void {
         sendResponse(premiumManager?.getState() ?? null);
         return true;
 
-      case MessageType.GET_EXAM_STATUS:
-        sendResponse({
-          active: examMonitor?.isActive() ?? false,
-          violations: examMonitor?.getViolations() ?? [],
-          score: examMonitor?.getScore() ?? 100,
-        });
-        return true;
-
-      case MessageType.START_EXAM_MODE:
-        if (examMonitor && !examMonitor.isActive()) {
-          examMonitor.start(`exam_${Date.now()}`);
-          sendResponse({ ok: true });
-        } else {
-          sendResponse({ ok: false, error: "Exam monitor not available or already active" });
+      case MessageType.TOGGLE_PREMIUM_FEATURE: {
+        if (!premiumManager) {
+          sendResponse({ ok: false, error: "Premium manager not ready" });
+          return true;
         }
-        return true;
 
-      case MessageType.STOP_EXAM_MODE:
-        if (examMonitor?.isActive()) {
-          const examResult = examMonitor.stop();
-          sendResponse({ ok: true, result: examResult });
-        } else {
-          sendResponse({ ok: false });
+        const { feature, enabled } = message.payload as { feature: string; enabled: boolean };
+        premiumManager.toggleFeature(feature as PremiumFeature, enabled);
+        void savePremiumState(premiumManager.getState());
+
+        if (feature === "audio_clarity_boost") {
+          audioBoostController?.setEnabled(enabled);
         }
-        return true;
 
-      case MessageType.GET_DISTRACTION_SUMMARY:
-        sendResponse(distractionClassifier?.getSummary() ?? null);
+        sendResponse({ ok: true });
         return true;
+      }
+
 
       case MessageType.GET_PRODUCTIVITY_STATS:
         sendResponse({
@@ -743,78 +641,8 @@ function setupMessageListeners(): void {
         return true;
 
       case MessageType.GET_HEALTH_STATUS:
-        sendResponse(eyeHealthTimer?.getStatus() ?? null);
+        sendResponse(eyeHealthEngine?.getStatus() ?? null);
         return true;
-
-      case MessageType.ACKNOWLEDGE_BREAK:
-        eyeHealthTimer?.completeBreak();
-        healthOverlay?.hideBreakReminder();
-        if (healthBreakPausedVideo) {
-          videoController?.play();
-          healthBreakPausedVideo = false;
-        }
-        sendResponse({ ok: true });
-        return true;
-
-      case MessageType.SKIP_BREAK:
-        eyeHealthTimer?.skipBreak();
-        healthOverlay?.hideBreakReminder();
-        if (healthBreakPausedVideo) {
-          videoController?.play();
-          healthBreakPausedVideo = false;
-        }
-        sendResponse({ ok: true });
-        return true;
-
-      case MessageType.GET_REPORT: {
-        // If tracking is live, generate fresh report
-        const liveSession = tracker?.getCurrentSession();
-        if (liveSession) {
-          const report = generateReport({
-            session: liveSession,
-            distractionHistory: distractionClassifier?.getHistory(),
-            distractionSummary: distractionClassifier?.getSummary(),
-            violations: examMonitor?.getViolations(),
-            integrityScore: examMonitor?.getScore(),
-            healthEvents: eyeHealthTimer?.getBreakHistory()?.map((b) => ({ ...b })),
-            healthComplianceScore: eyeHealthTimer?.getComplianceScore(),
-          });
-          sendResponse(report);
-        } else if (lastSessionReport) {
-          // Session ended — return the snapshot we took before cleanup
-          sendResponse(lastSessionReport);
-        } else {
-          sendResponse(null);
-        }
-        return true;
-      }
-
-      case MessageType.EXPORT_REPORT: {
-        const exportSession = tracker?.getCurrentSession() ?? lastSessionData;
-        if (exportSession) {
-          const report = tracker?.getCurrentSession()
-            ? generateReport({
-                session: exportSession,
-                distractionHistory: distractionClassifier?.getHistory(),
-                violations: examMonitor?.getViolations(),
-                integrityScore: examMonitor?.getScore(),
-                healthComplianceScore: eyeHealthTimer?.getComplianceScore(),
-              })
-            : lastSessionReport ?? generateReport({ session: exportSession });
-          if (report) {
-            const exportPayload = message.payload as { format: "json" | "csv" };
-            const exported = exportPayload.format === "csv"
-              ? exportReportAsCSV(report)
-              : exportReportAsJSON(report);
-            sendResponse({ data: exported, format: exportPayload.format });
-          } else {
-            sendResponse(null);
-          }
-        } else {
-          sendResponse(null);
-        }
-        return true;
-      }
 
       default:
         return;
@@ -840,6 +668,7 @@ function notifyBackground(): void {
 
 function destroy(): void {
   stopTracking();
+  audioBoostController?.clearActiveVideo();
   videoController?.cleanup();
   videoController = null;
 }

@@ -42,3 +42,26 @@ export const DEFAULT_HEALTH_SETTINGS: HealthSettings = {
   autoPauseForBreak: true,
   soundReminder: false,
 } as const;
+
+// ─── Eye Health Mode (Distance/Posture) ───
+
+export type DistanceState = "near" | "normal" | "far" | "unknown";
+export type PostureState = "ok" | "bad" | "unknown";
+export type EyeHealthAlertLevel = "none" | "warning" | "strong" | "enforce" | "calibrating";
+export type EyeHealthColor = "green" | "yellow" | "red" | "gray";
+
+export interface EyeHealthStatus {
+  readonly calibrated: boolean;
+  readonly distanceState: DistanceState;
+  readonly postureState: PostureState;
+  readonly alertLevel: EyeHealthAlertLevel;
+  readonly healthColor: EyeHealthColor;
+  readonly message: string | null;
+  readonly enforcementActive: boolean;
+  readonly cooldownRemainingMs: number;
+}
+
+export interface EyeHealthUpdate {
+  readonly status: EyeHealthStatus;
+  readonly action: "none" | "pause" | "resume";
+}

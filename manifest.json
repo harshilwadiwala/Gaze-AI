@@ -7,10 +7,12 @@
     "activeTab",
     "storage",
     "alarms",
-    "scripting"
+    "scripting",
+    "tabCapture"
   ],
   "host_permissions": [
     "*://*.youtube.com/*",
+    "*://youtu.be/*",
     "*://*.udemy.com/*",
     "*://*.coursera.org/*",
     "*://*.netflix.com/*"
@@ -23,6 +25,7 @@
     {
       "matches": [
         "*://*.youtube.com/*",
+        "*://youtu.be/*",
         "*://*.udemy.com/*",
         "*://*.coursera.org/*",
         "*://*.netflix.com/*"

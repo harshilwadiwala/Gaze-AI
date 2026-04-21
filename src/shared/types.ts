@@ -20,6 +20,10 @@ export interface GazeData {
   readonly faceDetected: boolean;
   readonly headPose: HeadPose;
   readonly eyeDirection: EyeDirection;
+  /** Inter-eye distance in normalized units (0-1), used for relative distance estimation. */
+  readonly faceScale: number;
+  /** Face center in normalized screen coordinates (0-1). */
+  readonly faceCenter: { x: number; y: number };
   readonly confidence: number;
   readonly timestamp: number;
   /** Raw (unsmoothed) head pose — available when smoothing is active. Used by exam monitor for instant response. */
@@ -71,6 +75,8 @@ export interface AttentionEngineState {
   totalDistractionTime: number;
   consecutiveFocusFrames: number;
   consecutiveDistractionFrames: number;
+  gazeLostMs: number;
+  lastUpdateTime: number;
 }
 
 // ─── Analytics ───
@@ -188,18 +194,11 @@ export enum MessageType {
   GET_PREMIUM_STATE = "GET_PREMIUM_STATE",
   SET_PREMIUM_PLAN = "SET_PREMIUM_PLAN",
   TOGGLE_PREMIUM_FEATURE = "TOGGLE_PREMIUM_FEATURE",
-  GET_EXAM_STATUS = "GET_EXAM_STATUS",
-  START_EXAM_MODE = "START_EXAM_MODE",
-  STOP_EXAM_MODE = "STOP_EXAM_MODE",
-  GET_DISTRACTION_SUMMARY = "GET_DISTRACTION_SUMMARY",
   GET_PRODUCTIVITY_STATS = "GET_PRODUCTIVITY_STATS",
   START_PRODUCTIVITY_MODE = "START_PRODUCTIVITY_MODE",
   STOP_PRODUCTIVITY_MODE = "STOP_PRODUCTIVITY_MODE",
   GET_HEALTH_STATUS = "GET_HEALTH_STATUS",
-  ACKNOWLEDGE_BREAK = "ACKNOWLEDGE_BREAK",
-  SKIP_BREAK = "SKIP_BREAK",
-  GET_REPORT = "GET_REPORT",
-  EXPORT_REPORT = "EXPORT_REPORT",
+
 }
 
 // Discriminated union message types
@@ -222,18 +221,10 @@ export type ExtensionMessage =
   | { type: MessageType.GET_PREMIUM_STATE }
   | { type: MessageType.SET_PREMIUM_PLAN; payload: { plan: UserPlan } }
   | { type: MessageType.TOGGLE_PREMIUM_FEATURE; payload: { feature: string; enabled: boolean } }
-  | { type: MessageType.GET_EXAM_STATUS }
-  | { type: MessageType.START_EXAM_MODE }
-  | { type: MessageType.STOP_EXAM_MODE }
-  | { type: MessageType.GET_DISTRACTION_SUMMARY }
   | { type: MessageType.GET_PRODUCTIVITY_STATS }
   | { type: MessageType.START_PRODUCTIVITY_MODE }
   | { type: MessageType.STOP_PRODUCTIVITY_MODE }
-  | { type: MessageType.GET_HEALTH_STATUS }
-  | { type: MessageType.ACKNOWLEDGE_BREAK }
-  | { type: MessageType.SKIP_BREAK }
-  | { type: MessageType.GET_REPORT }
-  | { type: MessageType.EXPORT_REPORT; payload: { format: "json" | "csv" } };
+  | { type: MessageType.GET_HEALTH_STATUS };
 
 export interface TrackingStatusPayload {
   readonly isRunning: boolean;

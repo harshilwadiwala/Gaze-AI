@@ -55,8 +55,8 @@ interface GazeStore {
   // Premium
   premiumState: PremiumState;
   setPremiumState: (state: Partial<PremiumState>) => void;
-  premiumTab: "exam" | "distraction" | "productivity" | "health" | "reports";
-  setPremiumTab: (tab: "exam" | "distraction" | "productivity" | "health" | "reports") => void;
+  premiumTab: "productivity" | "health" | "audio";
+  setPremiumTab: (tab: "productivity" | "health" | "audio") => void;
 }
 
 export const useStore = create<GazeStore>((set) => ({
@@ -99,6 +99,6 @@ export const useStore = create<GazeStore>((set) => ({
     set((state) => ({
       premiumState: { ...state.premiumState, ...updates },
     })),
-  premiumTab: "exam",
+  premiumTab: "productivity",
   setPremiumTab: (premiumTab) => set({ premiumTab }),
 }));

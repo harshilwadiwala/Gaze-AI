@@ -66,6 +66,11 @@ export const GazeDataSchema = z.object({
   faceDetected: z.boolean(),
   headPose: HeadPoseSchema,
   eyeDirection: EyeDirectionSchema,
+  faceScale: z.number().min(0),
+  faceCenter: z.object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+  }),
   confidence: z.number().min(0).max(1),
   timestamp: z.number(),
 });
@@ -155,11 +160,9 @@ export const CalibrationDataSchema = z.object({
 // ─── Premium Schemas ───
 
 export const PremiumFeatureSchema = z.enum([
-  "exam_mode",
-  "distraction_ai",
   "productivity_mode",
   "eye_health",
-  "session_reports",
+  "audio_clarity_boost",
 ]);
 
 export const PremiumStateSchema = z.object({
@@ -168,42 +171,6 @@ export const PremiumStateSchema = z.object({
   activatedAt: z.number().nullable(),
 });
 
-export const ViolationTypeSchema = z.enum([
-  "face_absent",
-  "looking_away",
-  "multiple_faces",
-  "tab_switch",
-  "extended_distraction",
-  "suspicious_movement",
-]);
-
-export const ViolationEventSchema = z.object({
-  id: z.string(),
-  type: ViolationTypeSchema,
-  timestamp: z.number(),
-  duration: z.number().min(0),
-  severity: z.enum(["low", "medium", "high"]),
-  details: z.string(),
-});
-
-export const DistractionCategorySchema = z.enum([
-  "micro_distraction",
-  "major_distraction",
-  "absence",
-  "phone_usage",
-  "side_glance",
-  "fatigue",
-  "drowsiness",
-]);
-
-export const PremiumDistractionEventSchema = z.object({
-  id: z.string(),
-  category: DistractionCategorySchema,
-  timestamp: z.number(),
-  duration: z.number().min(0),
-  confidence: z.number().min(0).max(1),
-  details: z.string(),
-});
 
 export const BreakEventSchema = z.object({
   timestamp: z.number(),

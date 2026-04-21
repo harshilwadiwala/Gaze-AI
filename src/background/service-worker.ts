@@ -166,21 +166,14 @@ chrome.runtime.onMessage.addListener(
         return true;
       }
 
-      case MessageType.GET_EXAM_STATUS:
-      case MessageType.START_EXAM_MODE:
-      case MessageType.STOP_EXAM_MODE:
-      case MessageType.GET_DISTRACTION_SUMMARY:
       case MessageType.GET_PRODUCTIVITY_STATS:
       case MessageType.START_PRODUCTIVITY_MODE:
       case MessageType.STOP_PRODUCTIVITY_MODE:
       case MessageType.GET_HEALTH_STATUS:
-      case MessageType.ACKNOWLEDGE_BREAK:
-      case MessageType.SKIP_BREAK:
-      case MessageType.GET_REPORT:
-      case MessageType.EXPORT_REPORT:
       case MessageType.TOGGLE_PREMIUM_FEATURE:
         forwardToActiveTab(message, sendResponse);
         return true;
+
     }
 
     return undefined;

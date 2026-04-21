@@ -27,8 +27,6 @@ import { AttentionState } from "@/shared/types";
 import {
   createInitialAttentionState,
   FOCUS_FRAMES_REQUIRED,
-  DISTRACTION_FRAMES_REQUIRED,
-  EYE_CLOSED_MULTIPLIER,
   EYE_OPENNESS_THRESHOLD,
 } from "@/shared/constants";
 
@@ -54,16 +52,33 @@ export function processAttention(
   const newState = { ...state };
   newState.previousState = state.state;
 
-  // ── No face detected ──
-  if (!gazeData.faceDetected) {
-    newState.consecutiveFocusFrames = 0;
-    newState.consecutiveDistractionFrames++;
+  const lastUpdate = newState.lastUpdateTime || now;
+  const deltaMs = Math.max(0, now - lastUpdate);
+  newState.lastUpdateTime = now;
 
-    if (newState.state === AttentionState.FOCUSED) {
-      if (newState.consecutiveDistractionFrames >= DISTRACTION_FRAMES_REQUIRED) {
-        applyTransition(newState, AttentionState.DISTRACTED, now, "face_absent");
-      }
-    } else if (newState.state === AttentionState.DISTRACTED) {
+  const avgOpenness =
+    (gazeData.eyeDirection.leftEye.openness + gazeData.eyeDirection.rightEye.openness) / 2;
+  const isBlinking = avgOpenness < EYE_OPENNESS_THRESHOLD;
+  const hasFace = gazeData.faceDetected && gazeData.confidence >= settings.confidenceThreshold;
+
+  const isLookingAtScreen = hasFace && !isBlinking && isUserFocused(gazeData, settings);
+  const gazeLost = !isLookingAtScreen;
+
+  if (gazeLost) {
+    newState.gazeLostMs += deltaMs;
+    newState.consecutiveFocusFrames = 0;
+    newState.consecutiveDistractionFrames = 0;
+
+    if (newState.gazeLostMs < 400) {
+      return { state: newState, result: buildResult(newState, now) };
+    }
+
+    if (newState.gazeLostMs >= 1100 && newState.state === AttentionState.FOCUSED) {
+      const type = hasFace ? "look_away" : "face_absent";
+      applyTransition(newState, AttentionState.DISTRACTED, now, type);
+    }
+
+    if (!hasFace && newState.state === AttentionState.DISTRACTED) {
       const elapsed = now - newState.distractionStartTime;
       if (elapsed >= settings.absenceTimeout) {
         applyTransition(newState, AttentionState.ABSENT, now, "face_absent");
@@ -73,21 +88,12 @@ export function processAttention(
     return { state: newState, result: buildResult(newState, now) };
   }
 
-  // Face is detected
+  newState.gazeLostMs = 0;
+  newState.consecutiveDistractionFrames = 0;
   newState.lastFaceDetectedTime = now;
-
-  // ── Low confidence — don't change state ──
-  if (gazeData.confidence < settings.confidenceThreshold) {
-    return { state: newState, result: buildResult(newState, now) };
-  }
-
-  // ── Check gaze direction ──
-  const isLookingAtScreen = isUserFocused(gazeData, settings);
 
   if (isLookingAtScreen) {
     newState.consecutiveFocusFrames++;
-    newState.consecutiveDistractionFrames = 0;
-
     if (
       newState.state !== AttentionState.FOCUSED &&
       newState.consecutiveFocusFrames >= FOCUS_FRAMES_REQUIRED
@@ -96,28 +102,6 @@ export function processAttention(
     }
   } else {
     newState.consecutiveFocusFrames = 0;
-    newState.consecutiveDistractionFrames++;
-
-    if (
-      newState.state === AttentionState.FOCUSED &&
-      newState.consecutiveDistractionFrames >= DISTRACTION_FRAMES_REQUIRED
-    ) {
-      applyTransition(newState, AttentionState.DISTRACTED, now, "look_away");
-    }
-  }
-
-  // ── Check eye openness (blink/closed eyes) ──
-  const avgOpenness =
-    (gazeData.eyeDirection.leftEye.openness + gazeData.eyeDirection.rightEye.openness) / 2;
-
-  if (avgOpenness < EYE_OPENNESS_THRESHOLD && newState.state === AttentionState.FOCUSED) {
-    newState.consecutiveDistractionFrames++;
-    if (
-      newState.consecutiveDistractionFrames >=
-      DISTRACTION_FRAMES_REQUIRED * EYE_CLOSED_MULTIPLIER
-    ) {
-      applyTransition(newState, AttentionState.DISTRACTED, now, "eyes_closed");
-    }
   }
 
   return { state: newState, result: buildResult(newState, now) };

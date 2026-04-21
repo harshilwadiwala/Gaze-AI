@@ -10,18 +10,14 @@ import { DEV_UNLOCK } from "@/shared/constants";
 // ─── Premium Feature IDs ───
 
 export type PremiumFeature =
-  | "exam_mode"
-  | "distraction_ai"
   | "productivity_mode"
   | "eye_health"
-  | "session_reports";
+  | "audio_clarity_boost";
 
 export const ALL_PREMIUM_FEATURES: readonly PremiumFeature[] = [
-  "exam_mode",
-  "distraction_ai",
   "productivity_mode",
   "eye_health",
-  "session_reports",
+  "audio_clarity_boost",
 ] as const;
 
 // ─── Premium State (stored in chrome.storage) ───
@@ -35,21 +31,17 @@ export interface PremiumState {
 // ─── Feature → Plan Mapping ───
 
 const FEATURE_PLAN_MAP: Record<PremiumFeature, readonly UserPlan[]> = {
-  exam_mode: ["pro", "enterprise"],
-  distraction_ai: ["pro", "enterprise"],
   productivity_mode: ["pro", "enterprise"],
-  eye_health: ["free", "pro", "enterprise"], // Free tier gets eye health
-  session_reports: ["pro", "enterprise"],
+  eye_health: ["pro", "enterprise"],
+  audio_clarity_boost: ["pro", "enterprise"],
 } as const;
 
 // ─── Feature Display Names ───
 
 export const FEATURE_DISPLAY_NAMES: Record<PremiumFeature, string> = {
-  exam_mode: "Exam Mode",
-  distraction_ai: "Distraction AI",
   productivity_mode: "Productivity Mode",
   eye_health: "Eye Health",
-  session_reports: "Session Reports",
+  audio_clarity_boost: "Auto Audio Clarity Boost",
 } as const;
 
 // ─── Default State ───

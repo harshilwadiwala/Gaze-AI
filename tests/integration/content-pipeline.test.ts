@@ -46,6 +46,8 @@ function focusedFrame(): GazeData {
       averageX: 0.045,
       averageY: 0.015,
     },
+    faceScale: 0.08,
+    faceCenter: { x: 0.5, y: 0.5 },
     confidence: 0.92,
     timestamp: Date.now(),
   };
@@ -61,6 +63,8 @@ function distractedFrame(): GazeData {
       averageX: 0.7,
       averageY: 0,
     },
+    faceScale: 0.08,
+    faceCenter: { x: 0.5, y: 0.5 },
     confidence: 0.88,
     timestamp: Date.now(),
   };

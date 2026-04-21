@@ -61,10 +61,9 @@ export async function initializeGazeEngine(
 
   const isExtension = typeof chrome !== "undefined" && !!chrome.runtime?.getURL;
 
-  // Model path — prefer local bundled model, fallback to CDN
+  // Model path — use CDN by default to avoid missing local asset errors
   const resolvedModelPath =
     modelPath ??
-    (isExtension ? chrome.runtime.getURL("models/face_landmarker.task") : undefined) ??
     "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
   // ─── Load WASM & Create Landmarker ───
@@ -186,6 +185,8 @@ function analyzeResults(
 
   const eyeDirection = estimateEyeDirection(landmarks);
   const confidence = calculateConfidence(landmarks);
+  const faceScale = calculateFaceScale(landmarks);
+  const faceCenter = calculateFaceCenter(landmarks);
 
   // Apply smoothing
   const smoothedHeadPose = smoothHeadPose(headPose, buffer, settings.smoothingFrames);
@@ -195,6 +196,8 @@ function analyzeResults(
     faceDetected: true,
     headPose: smoothedHeadPose,
     eyeDirection: smoothedEyeDirection,
+    faceScale,
+    faceCenter,
     confidence,
     timestamp: Date.now(),
     rawHeadPose: headPose,   // unsmoothed — for exam monitor instant response
@@ -377,6 +380,19 @@ function calculateConfidence(landmarks: NormalizedLandmark[]): number {
   }
 
   return visibleCount / keyPoints.length;
+}
+
+function calculateFaceScale(landmarks: NormalizedLandmark[]): number {
+  const leftEye = landmarks[LANDMARKS.LEFT_EYE_OUTER];
+  const rightEye = landmarks[LANDMARKS.RIGHT_EYE_OUTER];
+  if (!leftEye || !rightEye) return 0;
+  return Math.hypot(leftEye.x - rightEye.x, leftEye.y - rightEye.y);
+}
+
+function calculateFaceCenter(landmarks: NormalizedLandmark[]): { x: number; y: number } {
+  const nose = landmarks[LANDMARKS.NOSE_TIP];
+  if (!nose) return { x: 0, y: 0 };
+  return { x: clamp(nose.x, 0, 1), y: clamp(nose.y, 0, 1) };
 }
 
 // ─── Smoothing ───
