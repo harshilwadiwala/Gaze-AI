@@ -1,4 +1,4 @@
-# Gaze AI 2.0
+# Gaze AI
 
 > Automatically pause videos when you look away. Resume when you look back. Powered by on-device AI.
 
